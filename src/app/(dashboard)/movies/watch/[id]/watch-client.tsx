@@ -135,9 +135,8 @@ export default function WatchPage({
     }
   }, [])
 
-  // Starts one continuous buffering cycle.
-  // Repeated waiting/stalled events do not reset the 5-second warning.
-  // force=true is used when a completely new source begins loading.
+  // Check whether playback genuinely lacks enough buffered data.
+  // A weak connection alone must never display the loader.
   const startVideoBuffering = useCallback((
     delay = 1200,
     force = false
@@ -147,22 +146,54 @@ export default function WatchPage({
     clearVideoLoadingTimers()
     bufferingActiveRef.current = true
 
+    const checkPlaybackReadiness = () => {
+      const video = videoRef.current
+
+      // Playback has enough data to continue.
+      // Cancel the loader and its warning immediately.
+      if (
+        video &&
+        !video.paused &&
+        !video.ended &&
+        video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
+      ) {
+        bufferingActiveRef.current = false
+        clearVideoLoadingTimers()
+        setIsLoading(false)
+        return false
+      }
+
+      return true
+    }
+
     if (delay <= 0) {
-      setIsLoading(true)
+      if (checkPlaybackReadiness()) {
+        setIsLoading(true)
+      }
     } else {
       bufferingTimerRef.current = setTimeout(() => {
-        if (bufferingActiveRef.current) {
+        bufferingTimerRef.current = null
+
+        if (
+          bufferingActiveRef.current &&
+          checkPlaybackReadiness()
+        ) {
           setIsLoading(true)
         }
-        bufferingTimerRef.current = null
       }, delay)
     }
 
+    // The warning is only displayed if playback is still genuinely
+    // unable to continue after five seconds.
     reconnectWarningTimerRef.current = setTimeout(() => {
-      if (bufferingActiveRef.current) {
+      reconnectWarningTimerRef.current = null
+
+      if (
+        bufferingActiveRef.current &&
+        checkPlaybackReadiness()
+      ) {
         setIsLoading("reconnecting")
       }
-      reconnectWarningTimerRef.current = null
     }, 5000)
   }, [clearVideoLoadingTimers])
 
@@ -1335,41 +1366,94 @@ export default function WatchPage({
                     height: '100%',
                     background: '#000'
                   }}
+
                   onLoadStart={() => {
+                    // A new source has started loading.
                     startVideoBuffering(0, true)
                   }}
-                  onWaiting={() => {
-                    startVideoBuffering(1200)
+
+                  onWaiting={(e) => {
+                    const video = e.currentTarget
+
+                    // Only show the loader when playback actually needs
+                    // data and cannot continue from its buffer.
+                    if (
+                      !video.paused &&
+                      !video.ended &&
+                      video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
+                    ) {
+                      startVideoBuffering(1200)
+                    }
                   }}
-                  onStalled={() => {
-                    startVideoBuffering(1200)
+
+                  onStalled={(e) => {
+                    const video = e.currentTarget
+
+                    // R2 can temporarily stop delivering data while
+                    // buffered video continues playing.
+                    // Do not show anything in that situation.
+                    if (
+                      !video.paused &&
+                      !video.ended &&
+                      video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
+                    ) {
+                      startVideoBuffering(1200)
+                    }
                   }}
-                  onSeeking={() => {
-                    startVideoBuffering(700)
+
+                  onSeeking={(e) => {
+                    const video = e.currentTarget
+
+                    if (
+                      !video.paused &&
+                      video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
+                    ) {
+                      startVideoBuffering(700)
+                    }
                   }}
+
                   onSeeked={(e) => {
                     const video = e.currentTarget
 
-                    if (video.paused || video.readyState >= 3) {
+                    if (
+                      video.paused ||
+                      video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
+                    ) {
                       stopVideoBuffering()
                     }
                   }}
+
                   onCanPlay={(e) => {
                     const video = e.currentTarget
 
-                    if (!video.paused && video.readyState >= 3) {
+                    if (
+                      !video.paused &&
+                      video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA
+                    ) {
                       stopVideoBuffering()
                     }
                   }}
+
                   onPlaying={() => {
+                    // Playback resumed. Hide the icon and notification
+                    // immediately, regardless of network quality.
                     stopVideoBuffering()
                     setPlaying(true)
                     setHasStarted(true)
                   }}
+
                   onError={() => {
+                    // Actual media loading failure.
                     startVideoBuffering(0)
                   }}
-                  onPause={() => setPlaying(false)}
+
+                  onPause={() => {
+                    setPlaying(false)
+
+                    // An intentional pause is not a buffering failure.
+                    stopVideoBuffering()
+                  }}
+
                   onTimeUpdate={(e) => {
                     const v = e.currentTarget;
 
@@ -1412,7 +1496,9 @@ export default function WatchPage({
                       )
                     } catch {}
                   }}
+
                   onProgress={updateBufferedProgress}
+
                   onLoadedMetadata={(e) => {
                     const vid = e.target as HTMLVideoElement;
 
@@ -1464,10 +1550,12 @@ export default function WatchPage({
                       vid.currentTime = lastTimeRef.current
                     }
                   }}
+
                   onClick={(e) => {
                     e.stopPropagation()
                     ;(handleFilmClick as any)(e)
                   }}
+
                   onDoubleClick={toggleZoom}
                   playsInline
                   loop={isPreview}
