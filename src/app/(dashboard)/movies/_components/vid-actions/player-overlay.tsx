@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useGlobalCast } from "@/stores/use-global-cast";
 
 import BackBtn from "../back-btn";
+import UGConnectPuzzleSync from "@/modal-generator/puzzle-vector-syncing-icon";
 import PlayBtnIcon from "./../../../../../modal-generator/svg-icons/play-btn-icon";
 import Reverse10Icon from "./../../../../../modal-generator/svg-icons/minus-10-revolve-icon";
 import Replay10Icon from "./../../../../../modal-generator/svg-icons/plus-10-revolve-icon";
@@ -325,11 +326,33 @@ export default function PlayerOverlay({
         </div>
       </div>
 
-      {isLoading && (
-        <div className="connect-loader">
-          <div className="connect-spinner" />
-        </div>
-      )}
+   
+{/* UG CONNECT PUZZLE VIDEO SYNC */}
+{isLoading && (
+  <div
+    className="connect-loader"
+    role="status"
+    aria-label="Loading video"
+    style={{
+      position: "absolute",
+      inset: 0,
+      zIndex: 10000,
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      pointerEvents: "none",
+    }}
+  >
+    <UGConnectPuzzleSync
+      size={isMobile ? 58 : 76}
+      speed={1}
+      animated={true}
+      glow={true}
+      ariaLabel="UG Connect syncing video"
+    />
+  </div>
+)}
+
 
       {showControls && !isLoading && !pcPanelOpen && (
         <div
