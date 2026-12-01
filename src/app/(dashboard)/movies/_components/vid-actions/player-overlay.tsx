@@ -327,12 +327,13 @@ export default function PlayerOverlay({
       </div>
 
    
+
 {/* UG CONNECT PUZZLE VIDEO SYNC */}
 {isLoading && (
   <div
     className="connect-loader"
     role="status"
-    aria-label="Loading video"
+    aria-label="Video loading"
     style={{
       position: "absolute",
       inset: 0,
@@ -340,18 +341,61 @@ export default function PlayerOverlay({
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
+      flexDirection: "column",
+      gap: "10px",
       pointerEvents: "none",
     }}
   >
     <UGConnectPuzzleSync
       size={isMobile ? 58 : 76}
       speed={1}
-      animated={true}
-      glow={true}
+      animated
+      glow
       ariaLabel="UG Connect syncing video"
     />
+
+    {isLoading === "reconnecting" && (
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: "3px",
+          animation: "ugConnectionFlash 1.5s ease-in-out infinite",
+        }}
+      >
+        <span
+          style={{
+            color: "#F5F5F5",
+            fontSize: "12px",
+            fontWeight: 600,
+            letterSpacing: "0.5px",
+          }}
+        >
+          Low connection
+        </span>
+
+        <span
+          style={{
+            color: "#A8B5AC",
+            fontSize: "11px",
+            fontWeight: 400,
+          }}
+        >
+          Reconnecting..
+        </span>
+      </div>
+    )}
+
+    <style>{`
+      @keyframes ugConnectionFlash {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.35; }
+      }
+    `}</style>
   </div>
 )}
+
 
 
       {showControls && !isLoading && !pcPanelOpen && (
