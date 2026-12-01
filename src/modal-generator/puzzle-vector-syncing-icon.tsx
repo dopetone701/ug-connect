@@ -1,139 +1,134 @@
 
-import React, {
-  CSSProperties,
-  SVGProps,
+"use client";
+
+import {
   useEffect,
   useId,
-  useMemo,
-  useState
+  useState,
 } from "react";
 
+import type {
+  CSSProperties,
+  SVGProps,
+} from "react";
+
+
+/* =========================================================
+   UG CONNECT PUZZLE SYNC
+   Reusable animated SVG syncing component
+   ========================================================= */
+
+
 export interface UGConnectPuzzleSyncProps
-  extends Omit<SVGProps<SVGSVGElement>, "color"> {
+  extends Omit<
+    SVGProps<SVGSVGElement>,
+    "color" | "width" | "height" | "viewBox"
+  > {
+
+  /** Icon dimensions: 48, 64, "3rem", "100%", etc. */
   size?: number | string;
+
+  /** Optional fixed colour instead of DNA colour cycling. */
   color?: string;
+
+  /** Animation multiplier. 1 = normal speed. */
   speed?: number;
+
+  /** Enable or disable animation. */
   animated?: boolean;
+
+  /** Enable or disable glow. */
   glow?: boolean;
+
+  /** Additional CSS class. */
   className?: string;
+
+  /** Additional inline styles. */
   style?: CSSProperties;
-  onClick?: () => void;
+
+  /** Accessible label. */
   ariaLabel?: string;
 }
 
-type Edge = 0 | 1 | 2 | 3;
+
+/* =========================================================
+   DNA COLOUR PALETTE
+   ========================================================= */
 
 const DNA_COLORS = [
   "hsl(147 100% 26%)",
   "hsl(357 84% 50%)",
   "hsl(45 100% 50%)",
   "hsl(150 12% 96%)",
-  "hsl(160 28% 5%)"
+  "hsl(160 28% 5%)",
 ];
 
-const ARM_PATHS = [
-  `
+
+/* =========================================================
+   PUZZLE EDGES
+
+   0 = TOP
+   1 = RIGHT
+   2 = BOTTOM
+   3 = LEFT
+   ========================================================= */
+
+type Edge = 0 | 1 | 2 | 3;
+
+const ALL_EDGES: Edge[] = [0, 1, 2, 3];
+
+
+/* =========================================================
+   ARM GEOMETRY
+   ========================================================= */
+
+const ARM_PATHS: Record<Edge, string> = {
+
+  0: `
     M64 40
     C60 25 69 12 81 12
     C93 12 102 25 98 40
     Z
   `,
-  `
+
+  1: `
     M124 63
     C140 60 152 69 152 80
     C152 91 140 100 124 97
     Z
   `,
-  `
+
+  2: `
     M64 120
     C60 135 69 148 81 148
     C93 148 102 135 98 120
     Z
   `,
-  `
+
+  3: `
     M38 63
     C22 60 10 69 10 80
     C10 91 22 100 38 97
     Z
-  `
-];
+  `,
+};
 
-function shuffleEdges(): Edge[] {
-  const edges: Edge[] = [0, 1, 2, 3];
 
-  for (let i = edges.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+/* =========================================================
+   ARM TRANSFORM ORIGINS
+   ========================================================= */
 
-    [edges[i], edges[j]] = [edges[j], edges[i]];
-  }
+const ARM_ORIGINS: Record<Edge, string> = {
+  0: "81px 39px",
+  1: "124px 80px",
+  2: "81px 121px",
+  3: "38px 80px",
+};
 
-  return edges;
-}
 
-function createPuzzlePath(
-  selectedEdges: Edge[]
-): string {
-  const hasTop = selectedEdges.includes(0);
-  const hasRight = selectedEdges.includes(1);
-  const hasBottom = selectedEdges.includes(2);
-  const hasLeft = selectedEdges.includes(3);
-
-  let d = "M42 35";
-
-  // TOP FACE
-  d += hasTop
-    ? `
-      H64
-      C64 35 64 51 81 51
-      C98 51 98 35 98 35
-      H120
-    `
-    : " H120";
-
-  // TOP RIGHT CORNER
-  d += " Q130 35 130 45";
-
-  // RIGHT FACE
-  d += hasRight
-    ? `
-      V63
-      C130 63 114 63 114 80
-      C114 97 130 97 130 97
-      V115
-    `
-    : " V115";
-
-  // BOTTOM RIGHT CORNER
-  d += " Q130 125 120 125";
-
-  // BOTTOM FACE
-  d += hasBottom
-    ? `
-      H98
-      C98 125 98 109 81 109
-      C64 109 64 125 64 125
-      H42
-    `
-    : " H42";
-
-  // BOTTOM LEFT CORNER
-  d += " Q32 125 32 115";
-
-  // LEFT FACE
-  d += hasLeft
-    ? `
-      V97
-      C32 97 48 97 48 80
-      C48 63 32 63 32 63
-      V45
-    `
-    : " V45";
-
-  // TOP LEFT CORNER
-  d += " Q32 35 42 35 Z";
-
-  return d.replace(/\s+/g, " ").trim();
-}
+/* =========================================================
+   PUZZLE STATE
+   ========================================================= */
 
 interface PuzzleState {
   curvedEdges: Edge[];
@@ -142,317 +137,739 @@ interface PuzzleState {
   rotation: number;
 }
 
-function createNextPuzzleState(
-  previous: PuzzleState
-): PuzzleState {
-  const curveCounts = [1, 2, 3, 4].filter(
-    count => count !== previous.curvedEdges.length
-  );
 
-  const curveCount =
-    curveCounts[
-      Math.floor(Math.random() * curveCounts.length)
-    ];
-
-  const shuffled = shuffleEdges();
-
-  const curvedEdges = shuffled.slice(
-    0,
-    curveCount
-  );
-
-  const cleanEdges = ([0, 1, 2, 3] as Edge[]).filter(
-    edge => !curvedEdges.includes(edge)
-  );
-
-  const shuffledClean = [...cleanEdges].sort(
-    () => Math.random() - 0.5
-  );
-
-  const armCount =
-    cleanEdges.length === 0
-      ? 0
-      : Math.floor(
-          Math.random() * cleanEdges.length
-        ) + 1;
-
-  const visibleArms =
-    shuffledClean.slice(0, armCount);
-
-  return {
-    curvedEdges,
-    visibleArms,
-    colorIndex:
-      (previous.colorIndex + 1) % DNA_COLORS.length,
-    rotation:
-      previous.rotation +
-      (Math.random() < 0.5 ? 90 : -90)
-  };
-}
+/* =========================================================
+   INITIAL STATE
+   ========================================================= */
 
 const INITIAL_STATE: PuzzleState = {
   curvedEdges: [0],
   visibleArms: [1, 2, 3],
   colorIndex: 1,
-  rotation: 0
+  rotation: 0,
 };
 
+
+/* =========================================================
+   RANDOM UTILITIES
+   ========================================================= */
+
+function randomIndex(length: number): number {
+  return Math.floor(Math.random() * length);
+}
+
+
+function shuffleEdges(): Edge[] {
+  const result = [...ALL_EDGES];
+
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = randomIndex(i + 1);
+
+    [result[i], result[j]] = [
+      result[j],
+      result[i],
+    ];
+  }
+
+  return result;
+}
+
+
+function getEdgeSignature(edges: Edge[]): string {
+  return [...edges]
+    .sort((a, b) => a - b)
+    .join("-");
+}
+
+
+/* =========================================================
+   GENERATE A NEW CURVE COUNT
+
+   1, 2, 3 or 4 curves.
+   The previous count cannot repeat immediately.
+   ========================================================= */
+
+function chooseCurveCount(
+  previousCount: number
+): number {
+
+  const choices = [1, 2, 3, 4].filter(
+    count => count !== previousCount
+  );
+
+  return choices[randomIndex(choices.length)];
+}
+
+
+/* =========================================================
+   CREATE THE CENTRE SQUARE
+
+   Each selected edge becomes a real inward
+   negative puzzle curve.
+
+   Everything is drawn as one continuous
+   filled SVG path.
+
+   No stroke is used.
+   ========================================================= */
+
+function createPuzzlePath(
+  selectedEdges: Edge[]
+): string {
+
+  const hasTop = selectedEdges.includes(0);
+  const hasRight = selectedEdges.includes(1);
+  const hasBottom = selectedEdges.includes(2);
+  const hasLeft = selectedEdges.includes(3);
+
+  let d = "M42 35";
+
+
+  /* TOP EDGE */
+
+  if (hasTop) {
+
+    d += `
+      H64
+      C64 35 64 51 81 51
+      C98 51 98 35 98 35
+      H120
+    `;
+
+  } else {
+
+    d += " H120";
+
+  }
+
+
+  /* TOP RIGHT CORNER */
+
+  d += " Q130 35 130 45";
+
+
+  /* RIGHT EDGE */
+
+  if (hasRight) {
+
+    d += `
+      V63
+      C130 63 114 63 114 80
+      C114 97 130 97 130 97
+      V115
+    `;
+
+  } else {
+
+    d += " V115";
+
+  }
+
+
+  /* BOTTOM RIGHT CORNER */
+
+  d += " Q130 125 120 125";
+
+
+  /* BOTTOM EDGE */
+
+  if (hasBottom) {
+
+    d += `
+      H98
+      C98 125 98 109 81 109
+      C64 109 64 125 64 125
+      H42
+    `;
+
+  } else {
+
+    d += " H42";
+
+  }
+
+
+  /* BOTTOM LEFT CORNER */
+
+  d += " Q32 125 32 115";
+
+
+  /* LEFT EDGE */
+
+  if (hasLeft) {
+
+    d += `
+      V97
+      C32 97 48 97 48 80
+      C48 63 32 63 32 63
+      V45
+    `;
+
+  } else {
+
+    d += " V45";
+
+  }
+
+
+  /* TOP LEFT CORNER */
+
+  d += " Q32 35 42 35 Z";
+
+
+  return d.replace(/\s+/g, " ").trim();
+}
+
+
+/* =========================================================
+   GENERATE A COMPLETE NEW PUZZLE STATE
+
+   Rules:
+
+   1. Curve count changes.
+   2. Curve positions change.
+   3. Arms only use clean faces.
+   4. Arm count is random.
+   5. Colour changes.
+   6. Rotation changes by 90 degrees.
+   ========================================================= */
+
+function createNextPuzzleState(
+  previous: PuzzleState
+): PuzzleState {
+
+  const curveCount = chooseCurveCount(
+    previous.curvedEdges.length
+  );
+
+  let curvedEdges: Edge[] = [];
+
+  let signature = "";
+  let attempts = 0;
+
+  do {
+
+    const shuffled = shuffleEdges();
+
+    curvedEdges = shuffled.slice(0, curveCount);
+
+    signature = getEdgeSignature(curvedEdges);
+
+    attempts++;
+
+  } while (
+    signature === getEdgeSignature(previous.curvedEdges) &&
+    attempts < 12
+  );
+
+
+  /* CLEAN FACES */
+
+  const cleanEdges = ALL_EDGES.filter(
+    edge => !curvedEdges.includes(edge)
+  );
+
+
+  /* ARMS ONLY ON CLEAN FACES */
+
+  let visibleArms: Edge[] = [];
+
+  if (cleanEdges.length > 0) {
+
+    const shuffledClean = [...cleanEdges].sort(
+      () => Math.random() - 0.5
+    );
+
+    const armCount =
+      randomIndex(cleanEdges.length) + 1;
+
+    visibleArms = shuffledClean.slice(
+      0,
+      armCount
+    );
+
+  }
+
+
+  /* NEW ROTATION */
+
+  const direction =
+    Math.random() < 0.5 ? 1 : -1;
+
+
+  return {
+
+    curvedEdges,
+
+    visibleArms,
+
+    colorIndex:
+      (previous.colorIndex + 1) % DNA_COLORS.length,
+
+    rotation:
+      previous.rotation + direction * 90,
+
+  };
+}
+
+
+/* =========================================================
+   MAIN COMPONENT
+   ========================================================= */
+
 export function UGConnectPuzzleSync({
+
   size = 48,
+
   color,
+
   speed = 1,
+
   animated = true,
+
   glow = true,
+
   className,
+
   style,
-  onClick,
+
   ariaLabel = "UG Connect syncing",
+
   ...svgProps
+
 }: UGConnectPuzzleSyncProps) {
 
-  const reactId = useId();
+
+  /* UNIQUE ANIMATION ID */
+
+  const rawId = useId();
+
+  const animationId = rawId.replace(
+    /[^a-zA-Z0-9_-]/g,
+    ""
+  );
+
+
+  /* SAFE SPEED */
+
+  const safeSpeed = Number.isFinite(speed)
+    ? Math.min(5, Math.max(0.1, speed))
+    : 1;
+
+
+  /* PUZZLE STATE */
 
   const [puzzle, setPuzzle] =
     useState<PuzzleState>(INITIAL_STATE);
 
-  const [release, setRelease] =
+
+  /* RELEASE ANIMATION */
+
+  const [releasing, setReleasing] =
     useState(false);
 
-  const safeSpeed = Math.max(0.1, speed);
 
-  const timing = useMemo(() => ({
-    arm: 250 / safeSpeed,
-    rotation: 350 / safeSpeed,
-    color: 500 / safeSpeed,
-    release: 400 / safeSpeed,
-    cycle: 750 / safeSpeed
-  }), [safeSpeed]);
-
-  useEffect(() => {
-    if (!animated) return;
-
-    let mounted = true;
-    let cycleTimer: ReturnType<typeof setTimeout>;
-    let releaseTimer: ReturnType<typeof setTimeout>;
-
-    const runCycle = () => {
-      if (!mounted) return;
-
-      setRelease(false);
-
-      requestAnimationFrame(() => {
-        if (!mounted) return;
-
-        setRelease(true);
-
-        setPuzzle(previous =>
-          createNextPuzzleState(previous)
-        );
-      });
-
-      cycleTimer = setTimeout(
-        runCycle,
-        timing.cycle + Math.random() * (250 / safeSpeed)
-      );
-    };
-
-    cycleTimer = setTimeout(
-      runCycle,
-      timing.cycle
-    );
-
-    releaseTimer = setTimeout(() => {
-      if (mounted) setRelease(false);
-    }, timing.release);
-
-    return () => {
-      mounted = false;
-      clearTimeout(cycleTimer);
-      clearTimeout(releaseTimer);
-    };
-  }, [animated, timing, safeSpeed]);
-
-  useEffect(() => {
-    if (!animated) {
-      setRelease(false);
-    }
-  }, [animated]);
+  /* CURRENT COLOUR */
 
   const currentColor =
     color ?? DNA_COLORS[puzzle.colorIndex];
 
-  const centerPath = useMemo(
-    () => createPuzzlePath(puzzle.curvedEdges),
-    [puzzle.curvedEdges]
+
+  /* CENTRE GEOMETRY */
+
+  const centerPath = createPuzzlePath(
+    puzzle.curvedEdges
   );
 
-  const armOrigins = [
-    "81px 39px",
-    "124px 80px",
-    "81px 121px",
-    "38px 80px"
-  ];
 
-  const armTransforms = [
-    "scaleY(.04)",
-    "scaleX(.04)",
-    "scaleY(.04)",
-    "scaleX(.04)"
-  ];
+  /* =======================================================
+     ANIMATION TIMING
+     ======================================================= */
 
-  const armStyles: CSSProperties[] = [
-    {
-      transformOrigin: armOrigins[0],
-      transform: puzzle.visibleArms.includes(0)
-        ? "scaleY(1)"
-        : armTransforms[0]
-    },
-    {
-      transformOrigin: armOrigins[1],
-      transform: puzzle.visibleArms.includes(1)
-        ? "scaleX(1)"
-        : armTransforms[1]
-    },
-    {
-      transformOrigin: armOrigins[2],
-      transform: puzzle.visibleArms.includes(2)
-        ? "scaleY(1)"
-        : armTransforms[2]
-    },
-    {
-      transformOrigin: armOrigins[3],
-      transform: puzzle.visibleArms.includes(3)
-        ? "scaleX(1)"
-        : armTransforms[3]
-    }
-  ];
+  const armDuration = 250 / safeSpeed;
 
-  const animationStyle = `
-    @keyframes ugPuzzleBreathe-${reactId} {
-      0%, 100% { transform: scale(1); }
-      35% { transform: scale(.97); }
-      70% { transform: scale(1.035); }
+  const rotationDuration = 350 / safeSpeed;
+
+  const colorDuration = 500 / safeSpeed;
+
+  const releaseDuration = 400 / safeSpeed;
+
+  const nextCycleDuration =
+    750 / safeSpeed;
+
+
+  /* =======================================================
+     ANIMATION LIFECYCLE
+
+     Uses one recursive timeout.
+
+     Cleanup prevents stale timers and updates
+     after the component unmounts.
+     ======================================================= */
+
+  useEffect(() => {
+
+    if (!animated) {
+      setReleasing(false);
+      return;
     }
 
-    @keyframes ugPuzzleRelease-${reactId} {
-      0% { transform: scale(.86); }
-      45% { transform: scale(1.09); }
-      75% { transform: scale(.93); }
-      100% { transform: scale(1); }
+    let mounted = true;
+
+    let cycleTimer:
+      ReturnType<typeof setTimeout> | null = null;
+
+    let releaseTimer:
+      ReturnType<typeof setTimeout> | null = null;
+
+
+    function runCycle() {
+
+      if (!mounted) return;
+
+
+      /* RELEASE START */
+
+      setReleasing(true);
+
+
+      /* GENERATE NEXT SHAPE */
+
+      setPuzzle(previous =>
+        createNextPuzzleState(previous)
+      );
+
+
+      /* RELEASE END */
+
+      releaseTimer = setTimeout(() => {
+
+        if (!mounted) return;
+
+        setReleasing(false);
+
+      }, releaseDuration);
+
+
+      /* NEXT ROTATION */
+
+      const randomDelay =
+        Math.random() * (250 / safeSpeed);
+
+
+      cycleTimer = setTimeout(
+        runCycle,
+        nextCycleDuration + randomDelay
+      );
+
     }
 
-    @keyframes ugPuzzleGlow-${reactId} {
-      0%, 100% {
-        filter: drop-shadow(0 0 5px var(--ug-puzzle-glow));
+
+    /* START THE FIRST CYCLE */
+
+    cycleTimer = setTimeout(
+      runCycle,
+      nextCycleDuration
+    );
+
+
+    /* COMPLETE CLEANUP */
+
+    return () => {
+
+      mounted = false;
+
+      if (cycleTimer !== null) {
+        clearTimeout(cycleTimer);
       }
-      50% {
-        filter: drop-shadow(0 0 15px var(--ug-puzzle-glow-strong));
+
+      if (releaseTimer !== null) {
+        clearTimeout(releaseTimer);
       }
-    }
-  `;
 
-  const rootStyle: CSSProperties = {
-    width: size,
-    height: size,
-    display: "inline-block",
-    flexShrink: 0,
-    overflow: "visible",
-    verticalAlign: "middle",
-    cursor: onClick ? "pointer" : undefined,
-    "--ug-puzzle-glow": glow
-      ? "hsl(147 100% 26% / 0.25)"
-      : "transparent",
-    "--ug-puzzle-glow-strong": glow
-      ? "hsl(147 100% 26% / 0.45)"
-      : "transparent",
-    ...style
-  } as CSSProperties;
+    };
 
-  const commonPathStyle: CSSProperties = {
+  }, [
+    animated,
+    safeSpeed,
+    releaseDuration,
+    nextCycleDuration,
+  ]);
+
+
+  /* =======================================================
+     SHARED SHAPE STYLE
+     ======================================================= */
+
+  const pathStyle: CSSProperties = {
     fill: currentColor,
     stroke: "none",
     strokeWidth: 0,
-    transition: `fill ${timing.color}ms ease`
+    transition: `fill ${colorDuration}ms ease`,
   };
 
+
+  /* =======================================================
+     SVG ROOT STYLE
+     ======================================================= */
+
+  const rootStyle: CSSProperties = {
+
+    display: "inline-block",
+
+    width: size,
+
+    height: size,
+
+    flexShrink: 0,
+
+    overflow: "visible",
+
+    verticalAlign: "middle",
+
+    filter: glow
+      ? "drop-shadow(0 0 8px hsl(147 100% 26% / 0.25))"
+      : "none",
+
+    ...style,
+
+  };
+
+
+  /* =======================================================
+     ARM VISIBILITY AND TRANSFORM
+     ======================================================= */
+
+  function getArmStyle(
+    edge: Edge
+  ): CSSProperties {
+
+    const visible =
+      puzzle.visibleArms.includes(edge);
+
+    const isVertical =
+      edge === 0 || edge === 2;
+
+    return {
+
+      transformOrigin: ARM_ORIGINS[edge],
+
+      transform: visible
+        ? "scale(1)"
+        : isVertical
+          ? "scaleY(.04)"
+          : "scaleX(.04)",
+
+      opacity: visible ? 1 : 0,
+
+      pointerEvents: "none",
+
+      transition: `
+        transform ${armDuration}ms cubic-bezier(.2, 1.5, .35, 1),
+        opacity ${180 / safeSpeed}ms ease,
+        fill ${colorDuration}ms ease
+      `,
+
+    };
+
+  }
+
+
+  /* =======================================================
+     RENDER
+     ======================================================= */
+
   return (
+
     <>
-      <style>{animationStyle}</style>
+
+      <style>
+        {`
+
+          @keyframes ugPuzzleBreathe-${animationId} {
+
+            0%, 100% {
+              transform: scale(1);
+            }
+
+            35% {
+              transform: scale(.97);
+            }
+
+            70% {
+              transform: scale(1.035);
+            }
+
+          }
+
+
+          @keyframes ugPuzzleRelease-${animationId} {
+
+            0% {
+              transform: scale(.86);
+            }
+
+            45% {
+              transform: scale(1.09);
+            }
+
+            75% {
+              transform: scale(.93);
+            }
+
+            100% {
+              transform: scale(1);
+            }
+
+          }
+
+
+          @keyframes ugPuzzleGlow-${animationId} {
+
+            0%, 100% {
+              filter: drop-shadow(
+                0 0 5px hsl(147 100% 26% / 0.25)
+              );
+            }
+
+            50% {
+              filter: drop-shadow(
+                0 0 15px hsl(147 100% 26% / 0.45)
+              );
+            }
+
+          }
+
+        `}
+      </style>
+
 
       <svg
+
         {...svgProps}
+
         viewBox="0 0 160 160"
+
         width={size}
+
         height={size}
+
         xmlns="http://www.w3.org/2000/svg"
-        role={onClick ? "button" : "img"}
+
+        role="img"
+
         aria-label={ariaLabel}
-        aria-hidden={svgProps["aria-hidden"]}
+
         className={className}
+
         style={rootStyle}
-        onClick={onClick}
+
       >
+
+        {/* ================================================
+            BREATHING LAYER
+            ================================================ */}
+
         <g
           style={{
+
+            transformBox: "view-box",
+
             transformOrigin: "80px 80px",
-            animation: animated
-              ? `ugPuzzleBreathe-${reactId} 1.4s ease-in-out infinite`
-              : "none"
+
+            animation: !animated
+              ? "none"
+              : releasing
+                ? `ugPuzzleRelease-${animationId} ${releaseDuration}ms ease-out`
+                : `ugPuzzleBreathe-${animationId} ${1400 / safeSpeed}ms ease-in-out infinite`,
+
           }}
         >
+
+          {/* ================================================
+              ROTATING PUZZLE ASSEMBLY
+              ================================================ */}
+
           <g
             style={{
+
+              transformBox: "view-box",
+
               transformOrigin: "80px 80px",
+
               transform: `rotate(${puzzle.rotation}deg)`,
-              transition: `transform ${timing.rotation}ms cubic-bezier(.3, .8, .3, 1)`
+
+              transition: animated
+                ? `transform ${rotationDuration}ms cubic-bezier(.3, .8, .3, 1)`
+                : "none",
+
             }}
           >
 
-            {/* CENTRE SQUARE */}
+            {/* ============================================
+                CENTRE SQUARE
+                ============================================ */}
+
             <path
+
               d={centerPath}
-              style={commonPathStyle}
+
+              fill={currentColor}
+
+              stroke="none"
+
+              strokeWidth={0}
+
+              style={pathStyle}
+
             />
 
-            {/* FOUR CONDITIONAL ARMS */}
-            {ARM_PATHS.map((path, index) => {
-              const edge = index as Edge;
 
-              const visible =
-                puzzle.visibleArms.includes(edge);
+            {/* ============================================
+                FOUR CONDITIONAL ARMS
+                ============================================ */}
 
-              return (
-                <path
-                  key={edge}
-                  d={path}
-                  style={{
-                    ...commonPathStyle,
-                    ...armStyles[index],
-                    opacity: visible ? 1 : 0,
-                    transition: `
-                      transform ${timing.arm}ms cubic-bezier(.2, 1.5, .35, 1),
-                      opacity ${180 / safeSpeed}ms ease,
-                      fill ${timing.color}ms ease
-                    `
-                  }}
-                />
-              );
-            })}
+            {ALL_EDGES.map(edge => (
+
+              <path
+
+                key={edge}
+
+                d={ARM_PATHS[edge]}
+
+                fill={currentColor}
+
+                stroke="none"
+
+                strokeWidth={0}
+
+                style={{
+
+                  ...pathStyle,
+
+                  ...getArmStyle(edge),
+
+                }}
+
+              />
+
+            ))}
 
           </g>
+
         </g>
 
-        {/* OUTER GLOW */}
-        {glow && (
-          <style>{`
-            svg[aria-label="${ariaLabel}"] {
-              filter: drop-shadow(0 0 8px var(--ug-puzzle-glow));
-            }
-          `}</style>
-        )}
       </svg>
+
     </>
+
   );
+
 }
+
+
+/* =========================================================
+   DEFAULT EXPORT
+   ========================================================= */
 
 export default UGConnectPuzzleSync;
